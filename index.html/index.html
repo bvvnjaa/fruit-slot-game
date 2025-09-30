@@ -1,0 +1,444 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fruit Slot Adventure - Juego de Frutillita</title>
+    <style>
+        :root {
+            --main-color: #ff6347; /* Tomato red por defecto (frutilla) */
+            --accent-color: #ffd700; /* Gold para acentos */
+            --bg-color: #f0f8ff; /* Fondo claro */
+            --text-color: #333;
+            --reel-bg: #fff;
+            --shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+            transition: background-color 0.3s ease;
+        }
+
+        header, footer {
+            margin-bottom: 20px;
+        }
+
+        h1, h2 {
+            color: var(--main-color);
+        }
+
+        #customFormContainer {
+            max-width: 400px;
+            margin: 0 auto;
+            padding: 20px;
+            background: var(--reel-bg);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        input, select, button {
+            padding: 10px;
+            border: 1px solid var(--main-color);
+            border-radius: 5px;
+            transition: border-color 0.3s;
+        }
+
+        button:hover {
+            background-color: var(--main-color);
+            color: white;
+            cursor: pointer;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .reels {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 10px;
+            background: var(--reel-bg);
+            border: 2px solid var(--main-color);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+        }
+
+        .reel {
+            height: 300px;
+            overflow: hidden;
+            border: 1px solid var(--accent-color);
+            border-radius: 5px;
+            position: relative;
+        }
+
+        .symbol {
+            height: 100px;
+            font-size: 50px; /* Para emojis */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(to bottom, #fff, #f0f0f0);
+            border-bottom: 1px solid #ddd;
+            transition: transform 0.1s ease;
+            user-select: none; /* Para drag-and-drop */
+        }
+
+        .symbol.draggable {
+            cursor: grab;
+        }
+
+        .symbol.dragging {
+            opacity: 0.5;
+            cursor: grabbing;
+        }
+
+        @keyframes spin {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-300%); } /* Ajustar basado en número de símbolos */
+        }
+
+        .spinning .symbol {
+            animation: spin 1s linear infinite;
+        }
+
+        #message {
+            font-size: 1.2em;
+            margin: 10px 0;
+            color: var(--main-color);
+        }
+
+        #fruitInfo {
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 15px;
+            background: var(--reel-bg);
+            border: 1px solid var(--main-color);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Diseño responsivo */
+        @media (max-width: 600px) {
+            .reels {
+                grid-template-columns: 1fr;
+                max-width: 200px;
+            }
+
+            .reel {
+                height: 100px;
+                margin-bottom: 10px;
+            }
+
+            .symbol {
+                height: 100px;
+                font-size: 40px;
+            }
+
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>¡Bienvenido a Fruit Slot Adventure!</h1>
+        <p>Un juego inspirado en Fruit Cocktail Tragamonedas. Personaliza y juega.</p>
+    </header>
+
+    <div id="customFormContainer">
+        <form id="customForm">
+            <label for="playerName">Ingresa tu nombre:</label>
+            <input type="text" id="playerName" placeholder="Tu nombre" required>
+            
+            <label for="themeColor">Elige un color de tema:</label>
+            <select id="themeColor">
+                <option value="red">Rojo (Frutilla)</option>
+                <option value="green">Verde (Lima)</option>
+                <option value="yellow">Amarillo (Limón)</option>
+                <option value="orange">Naranja (Naranja)</option>
+                <option value="purple">Morado (Uva)</option>
+            </select>
+            
+            <button type="submit">¡Comenzar el Juego!</button>
+        </form>
+    </div>
+
+    <div id="gameContainer" class="hidden">
+        <h2>¡Hola, <span id="displayName"></span>! Saldo: <span id="balance">100</span> créditos</h2>
+        
+        <div class="reels">
+            <div class="reel" id="reel1"></div>
+            <div class="reel" id="reel2"></div>
+            <div class="reel" id="reel3"></div>
+        </div>
+        
+        <button id="spinButton">Girar (Apuesta: 10 créditos)</button>
+        <button id="gambleButton" class="hidden">¡Arriesgar Ganancia! (Doble o Nada)</button>
+        
+        <div id="message"></div>
+        <div id="fruitInfo" class="hidden"></div>
+    </div>
+
+    <footer>
+        <p>Presiona Espacio para girar. Arrastra símbolos para inspeccionar (demo de drag-and-drop).</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const symbols = ['🍎', '🍌', '🍒', '🍋', '🍊', '🍓', '🍉']; // Símbolos frutales (emojis para simplicidad)
+            const fruitNames = ['apple', 'banana', 'cherry', 'lemon', 'orange', 'strawberry', 'watermelon']; // Para API
+            const reels = [document.getElementById('reel1'), document.getElementById('reel2'), document.getElementById('reel3')];
+            const spinButton = document.getElementById('spinButton');
+            const gambleButton = document.getElementById('gambleButton');
+            const message = document.getElementById('message');
+            const fruitInfo = document.getElementById('fruitInfo');
+            const balanceSpan = document.getElementById('balance');
+            const customForm = document.getElementById('customForm');
+            const customFormContainer = document.getElementById('customFormContainer');
+            const gameContainer = document.getElementById('gameContainer');
+            const displayName = document.getElementById('displayName');
+
+            let balance = 100;
+            let lastWin = 0;
+            let playerName = '';
+
+            // Personalización inicial desde localStorage si existe
+            if (localStorage.getItem('playerName')) {
+                playerName = localStorage.getItem('playerName');
+                displayName.textContent = playerName;
+                const savedColor = localStorage.getItem('themeColor');
+                setThemeColor(savedColor);
+                showGame();
+            }
+
+            // Manejo del formulario de personalización
+            customForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                playerName = document.getElementById('playerName').value.trim();
+                if (!playerName) {
+                    alert('Por favor, ingresa un nombre válido.');
+                    return;
+                }
+                const themeColor = document.getElementById('themeColor').value;
+                localStorage.setItem('playerName', playerName);
+                localStorage.setItem('themeColor', themeColor);
+                displayName.textContent = playerName;
+                setThemeColor(themeColor);
+                showGame();
+            });
+
+            function setThemeColor(color) {
+                let mainColor;
+                switch (color) {
+                    case 'red': mainColor = '#ff6347'; break; // Tomato
+                    case 'green': mainColor = '#32cd32'; break; // LimeGreen
+                    case 'yellow': mainColor = '#ffd700'; break; // Gold
+                    case 'orange': mainColor = '#ffa500'; break; // Orange
+                    case 'purple': mainColor = '#9370db'; break; // MediumPurple
+                    default: mainColor = '#ff6347';
+                }
+                document.documentElement.style.setProperty('--main-color', mainColor);
+            }
+
+            function showGame() {
+                customFormContainer.classList.add('hidden');
+                gameContainer.classList.remove('hidden');
+                initializeReels();
+            }
+
+            // Inicializar carretes con símbolos
+            function initializeReels() {
+                reels.forEach(reel => {
+                    reel.innerHTML = ''; // Limpiar
+                    for (let i = 0; i < 10; i++) { // Más símbolos para animación de spin
+                        const symbol = document.createElement('div');
+                        symbol.classList.add('symbol', 'draggable');
+                        symbol.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+                        symbol.draggable = true; // Para drag-and-drop demo
+                        reel.appendChild(symbol);
+                    }
+                    addDragAndDrop(reel);
+                });
+            }
+
+            // Interactividad: Drag-and-drop en símbolos (demo: intercambiar posiciones)
+            function addDragAndDrop(reel) {
+                const symbolsInReel = reel.querySelectorAll('.symbol');
+                symbolsInReel.forEach(symbol => {
+                    symbol.addEventListener('dragstart', (e) => {
+                        symbol.classList.add('dragging');
+                        e.dataTransfer.setData('text/plain', symbol.textContent);
+                    });
+                    symbol.addEventListener('dragend', () => symbol.classList.remove('dragging'));
+                });
+
+                reel.addEventListener('dragover', (e) => e.preventDefault());
+                reel.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    const dragging = document.querySelector('.dragging');
+                    if (dragging && reel.contains(e.target) && e.target !== dragging && e.target.classList.contains('symbol')) {
+                        const temp = e.target.textContent;
+                        e.target.textContent = dragging.textContent;
+                        dragging.textContent = temp;
+                        message.textContent = '¡Símbolo arrastrado! (Demo de interactividad)';
+                        setTimeout(() => message.textContent = '', 2000);
+                    }
+                });
+            }
+
+            // Evento de giro (click o teclado)
+            spinButton.addEventListener('click', spin);
+            document.addEventListener('keydown', (e) => {
+                if (e.key === ' ' && !spinButton.disabled) spin(); // Espacio para girar
+            });
+
+            function spin() {
+                if (balance < 10) {
+                    message.textContent = '¡Saldo insuficiente! Recarga el juego.';
+                    return;
+                }
+                balance -= 10;
+                updateBalance();
+                spinButton.disabled = true;
+                gambleButton.classList.add('hidden');
+                fruitInfo.classList.add('hidden');
+                message.textContent = 'Girando...';
+
+                reels.forEach(reel => {
+                    reel.classList.add('spinning');
+                    // Simular spin: cambiar símbolos aleatorios después de tiempo
+                    setTimeout(() => {
+                        reel.classList.remove('spinning');
+                        const symbolsInReel = reel.querySelectorAll('.symbol');
+                        symbolsInReel.forEach(sym => {
+                            const randomIndex = Math.floor(Math.random() * symbols.length);
+                            sym.textContent = symbols[randomIndex];
+                        });
+                    }, Math.random() * 1000 + 1000); // Retraso aleatorio por carrete
+                });
+
+                setTimeout(checkWin, 2500); // Después de animación
+            }
+
+            function checkWin() {
+                spinButton.disabled = false;
+                // Obtener símbolos visibles (asumimos el primero visible es el del medio, simplificado)
+                const result = reels.map(reel => reel.querySelector('.symbol:nth-child(4)').textContent); // Ajustar para "medio"
+                if (result[0] === result[1] && result[1] === result[2]) {
+                    lastWin = 50;
+                    balance += lastWin;
+                    updateBalance();
+                    message.textContent = `¡Ganaste ${lastWin} créditos con ${result[0]}!`;
+                    gambleButton.classList.remove('hidden');
+                    const fruitIndex = symbols.indexOf(result[0]);
+                    fetchFruitInfo(fruitNames[fruitIndex]);
+                } else {
+                    message.textContent = '¡Intenta de nuevo!';
+                }
+            }
+
+            // Integración de API externa: Fruityvice (gratuita, https://www.fruityvice.com/)
+            async function fetchFruitInfo(fruit) {
+                try {
+                    const response = await fetch(`https://www.fruityvice.com/api/fruit/${fruit}`);
+                    if (!response.ok) throw new Error('Error en API');
+                    const data = await response.json();
+                    fruitInfo.innerHTML = `
+                        <h3>Info sobre ${data.name}:</h3>
+                        <p>Familia: ${data.family}</p>
+                        <p>Género: ${data.genus}</p>
+                        <p>Calorías: ${data.nutritions.calories} kcal</p>
+                        <p>Azúcar: ${data.nutritions.sugar} g</p>
+                        <p>¡Disfruta tu victoria saludable!</p>
+                    `;
+                    fruitInfo.classList.remove('hidden');
+                } catch (error) {
+                    fruitInfo.innerHTML = '<p>No se pudo cargar info de la fruta. Intenta más tarde.</p>';
+                    fruitInfo.classList.remove('hidden');
+                }
+            }
+
+            // Ronda de riesgo (Gamble)
+            gambleButton.addEventListener('click', () => {
+                const risk = confirm('¿Arriesgar? Elige un número (1-10). Si es par, doblas; impar, pierdes.');
+                if (risk) {
+                    const randomNum = Math.floor(Math.random() * 10) + 1;
+                    if (randomNum % 2 === 0) {
+                        balance += lastWin;
+                        message.textContent = `¡Doblaste! Ganaste otros ${lastWin} (Número: ${randomNum}).`;
+                    } else {
+                        balance -= lastWin;
+                        message.textContent = `¡Perdiste la ganancia! (Número: ${randomNum}).`;
+                    }
+                    updateBalance();
+                    gambleButton.classList.add('hidden');
+                }
+            });
+
+            function updateBalance() {
+                balanceSpan.textContent = balance;
+            }
+        });
+    </script>
+</body>
+</html>
